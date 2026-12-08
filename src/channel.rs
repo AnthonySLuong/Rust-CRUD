@@ -164,7 +164,7 @@ mod tests {
         Router,
     };
     use http_body_util::BodyExt;
-    use rand::{distributions::Alphanumeric, random, thread_rng, Rng};
+    use rand::{distr::Alphanumeric, random, rng, RngExt};
     use serde_json::{json, to_string, Value};
     use tower::{Service, ServiceExt};
 
@@ -198,13 +198,13 @@ mod tests {
     fn rng_add_channel() -> Create {
         Create {
             channel_id: random::<i64>(),
-            channel_name: thread_rng()
+            channel_name: rng()
                 .sample_iter(&Alphanumeric)
                 .take(10)
                 .map(char::from)
                 .collect(),
             guild_id: random::<i64>(),
-            guild_name: thread_rng()
+            guild_name: rng()
                 .sample_iter(&Alphanumeric)
                 .take(10)
                 .map(char::from)
