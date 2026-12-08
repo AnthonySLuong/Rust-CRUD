@@ -49,6 +49,11 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 
+      - name: Security audit
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit
+
       - name: Test
         run: cargo test -- --test-threads=1
 

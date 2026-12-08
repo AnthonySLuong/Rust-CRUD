@@ -8,7 +8,10 @@
 //     suppress BOOLEAN NOT NULL
 //   )
 
-use crate::{util::error_handling::internal_error, Message};
+use crate::{
+    util::error_handling::{db_error, internal_error},
+    Message,
+};
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -17,7 +20,6 @@ use axum::{
 use deadpool_postgres::{GenericClient, Pool};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use tokio_postgres::error::DbError;
 
 #[derive(Serialize, Deserialize)]
 pub struct Create {
@@ -47,19 +49,12 @@ pub async fn add(
     State(pool): State<Arc<Pool>>,
     Json(payload): Json<Create>,
 ) -> Result<StatusCode, (StatusCode, Json<Message>)> {
-    let pool = Arc::clone(&pool);
-    let con = pool
-        .get()
-        .await
-        .map_err(|err| internal_error(Box::new(err)))?;
+    let con = pool.get().await.map_err(internal_error)?;
 
     let statement = con
         .prepare("INSERT INTO channels VALUES ($1, $2, $3, $4, NOW(), $5, $6)")
         .await
-        .map_err(|err| {
-            let db_error = DbError::clone(err.as_db_error().unwrap());
-            internal_error(Box::new(db_error))
-        })?;
+        .map_err(db_error)?;
 
     let _result = con
         .execute(
@@ -74,10 +69,7 @@ pub async fn add(
             ],
         )
         .await
-        .map_err(|err| {
-            let db_error = DbError::clone(err.as_db_error().unwrap());
-            internal_error(Box::new(db_error))
-        })?;
+        .map_err(db_error)?;
 
     Ok(StatusCode::CREATED)
 }
@@ -86,24 +78,18 @@ pub async fn get(
     State(pool): State<Arc<Pool>>,
     Path(channel_id): Path<i64>,
 ) -> Result<Json<Data>, (StatusCode, Json<Message>)> {
-    let pool = Arc::clone(&pool);
-    let con = pool
-        .get()
-        .await
-        .map_err(|err| internal_error(Box::new(err)))?;
+    let con = pool.get().await.map_err(internal_error)?;
 
     let statement = con
         .prepare("SELECT channel_name, guild_id, guild_name, suppress FROM channels WHERE channel_id = $1")
         .await
-        .map_err(|err| {
-            let db_error = DbError::clone(err.as_db_error().unwrap());
-            internal_error(Box::new(db_error))
-        })?;
+        .map_err(db_error)?;
 
     let result = con
-        .query_one(&statement, &[&channel_id])
+        .query_opt(&statement, &[&channel_id])
         .await
-        .map_err(|_| {
+        .map_err(db_error)?
+        .ok_or_else(|| {
             let msg = Message {
                 message: format!("Could not find {channel_id}"),
                 ..Default::default()
@@ -128,28 +114,18 @@ pub async fn update(
     Path(channel_id): Path<i64>,
     Json(payload): Json<Data>,
 ) -> Result<StatusCode, (StatusCode, Json<Message>)> {
-    let pool = Arc::clone(&pool);
-    let con = pool
-        .get()
-        .await
-        .map_err(|err| internal_error(Box::new(err)))?;
+    let con = pool.get().await.map_err(internal_error)?;
 
     // TODO: add more fields
     let statement = con
         .prepare("UPDATE channels SET suppress = CASE WHEN $1::BOOLEAN IS NOT NULL THEN $1 ELSE suppress END WHERE channel_id = $2")
         .await
-        .map_err(|err| {
-            let db_error = DbError::clone(err.as_db_error().unwrap());
-            internal_error(Box::new(db_error))
-        })?;
+        .map_err(db_error)?;
 
     let _result = con
         .execute(&statement, &[&payload.suppress, &channel_id])
         .await
-        .map_err(|err| {
-            let db_error = DbError::clone(err.as_db_error().unwrap());
-            internal_error(Box::new(db_error))
-        })?;
+        .map_err(db_error)?;
 
     Ok(StatusCode::OK)
 }
@@ -158,27 +134,17 @@ pub async fn delete(
     State(pool): State<Arc<Pool>>,
     Path(channel_id): Path<i64>,
 ) -> Result<StatusCode, (StatusCode, Json<Message>)> {
-    let pool = Arc::clone(&pool);
-    let con = pool
-        .get()
-        .await
-        .map_err(|err| internal_error(Box::new(err)))?;
+    let con = pool.get().await.map_err(internal_error)?;
 
     let statement = con
         .prepare("DELETE FROM channels WHERE channel_id = $1")
         .await
-        .map_err(|err| {
-            let db_error = DbError::clone(err.as_db_error().unwrap());
-            internal_error(Box::new(db_error))
-        })?;
+        .map_err(db_error)?;
 
     let _result = con
         .execute(&statement, &[&channel_id])
         .await
-        .map_err(|err| {
-            let db_error = DbError::clone(err.as_db_error().unwrap());
-            internal_error(Box::new(db_error))
-        })?;
+        .map_err(db_error)?;
 
     Ok(StatusCode::OK)
 }
@@ -198,7 +164,7 @@ mod tests {
         Router,
     };
     use http_body_util::BodyExt;
-    use rand::{distributions::Alphanumeric, random, thread_rng, Rng};
+    use rand::{distr::Alphanumeric, random, rng, RngExt};
     use serde_json::{json, to_string, Value};
     use tower::{Service, ServiceExt};
 
@@ -232,13 +198,13 @@ mod tests {
     fn rng_add_channel() -> Create {
         Create {
             channel_id: random::<i64>(),
-            channel_name: thread_rng()
+            channel_name: rng()
                 .sample_iter(&Alphanumeric)
                 .take(10)
                 .map(char::from)
                 .collect(),
             guild_id: random::<i64>(),
-            guild_name: thread_rng()
+            guild_name: rng()
                 .sample_iter(&Alphanumeric)
                 .take(10)
                 .map(char::from)
