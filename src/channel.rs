@@ -108,7 +108,7 @@ pub async fn get(
                 message: format!("Could not find {channel_id}"),
                 ..Default::default()
             };
-            
+
             (StatusCode::NOT_FOUND, Json(msg))
         })?;
 
@@ -408,7 +408,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::CREATED);
         let body = response.into_body().collect().await.unwrap().to_bytes();
         assert!(body.is_empty());
-        
+
         let request = Request::builder()
             .method("PUT")
             .uri(format!("/channel/{}", data.channel_id))
