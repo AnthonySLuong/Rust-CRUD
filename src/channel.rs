@@ -189,9 +189,9 @@ mod tests {
         let arc_pool = Arc::new(pool);
         Router::new()
             .route("/channel", post(channel::add))
-            .route("/channel/:channelid", get(channel::get))
-            .route("/channel/:channelid", put(channel::update))
-            .route("/channel/:channelid", delete(channel::delete))
+            .route("/channel/{channelid}", get(channel::get))
+            .route("/channel/{channelid}", put(channel::update))
+            .route("/channel/{channelid}", delete(channel::delete))
             .with_state(arc_pool)
     }
 
